@@ -343,6 +343,14 @@ struct vm_exit_inout {
 };
 
 /*
+ *  vm_exit_sipi		: describes a SIPI exit (x2APIC ICR write)
+ */
+struct vm_exit_sipi {
+	uint32_t	vex_dest;	/* destination APIC ID (= vcpu_id) */
+	uint8_t		vex_vector;	/* startup address = vector << 12 */
+};
+
+/*
  *  vm_exit_eptviolation	: describes an EPT VIOLATION exit
  */
 struct vm_exit_eptviolation {
@@ -469,6 +477,7 @@ struct vm_exit {
 	union {
 		struct vm_exit_inout		vei;	/* IN/OUT exit */
 		struct vm_exit_eptviolation	vee;	/* EPT VIOLATION exit*/
+		struct vm_exit_sipi		vesipi;	/* SIPI exit */
 	};
 
 	struct vcpu_reg_state		vrs;
