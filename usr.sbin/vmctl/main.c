@@ -78,7 +78,7 @@ struct ctl_command ctl_commands[] = {
 	{ "show",	CMD_STATUS,	ctl_status,	"[id]" },
 	{ "start",	CMD_START,	ctl_start,
 	    "[-cL] [-B device] [-b path] [-d disk] [-i count]\n"
-	    "\t\t[-m size] [-n switch] [-r path] [-t name] id | name",	1},
+	    "\t\t[-m size] [-n switch] [-p count] [-r path] [-t name] id | name", 1},
 	{ "status",	CMD_STATUS,	ctl_status,	"[-r] [id]" },
 	{ "stop",	CMD_STOP,	ctl_stop,	"[-fw] [id | -a]" },
 	{ "unpause",	CMD_UNPAUSE,	ctl_unpause,	"id" },
@@ -213,8 +213,8 @@ vmmaction(struct parse_result *res)
 
 	switch (res->action) {
 	case CMD_START:
-		ret = vm_start(res->id, res->name, res->size, res->nifs,
-		    res->nets, res->ndisks, res->disks, res->disktypes,
+		ret = vm_start(res->id, res->name, res->size, res->nvcpus,
+		    res->nifs, res->nets, res->ndisks, res->disks, res->disktypes,
 		    res->path, res->isopath, res->instance, res->bootdevice);
 		if (ret) {
 			errno = ret;
@@ -818,13 +818,13 @@ ctl_start(struct parse_result *res, int argc, char *argv[])
 {
 	int		 ch, i, type;
 	char		 path[PATH_MAX];
-	const char	*s;
+	const char	*s, *errstr;
 
 	/* We may require sendfd */
 	if (pledge("stdio rpath exec unix getpw unveil sendfd", NULL) == -1)
 		err(1, "pledge");
 
-	while ((ch = getopt(argc, argv, "b:B:cd:i:Lm:n:r:t:")) != -1) {
+	while ((ch = getopt(argc, argv, "b:B:cd:i:Lm:n:p:r:t:")) != -1) {
 		switch (ch) {
 		case 'b':
 			if (res->path)
@@ -882,6 +882,14 @@ ctl_start(struct parse_result *res, int argc, char *argv[])
 				errx(1, "interfaces specified multiple times");
 			if (parse_ifs(res, optarg, 0) != 0)
 				errx(1, "invalid interface count: %s", optarg);
+			break;
+		case 'p':
+			if (res->nvcpus != 0)
+				errx(1, "cpu count specified multiple times");
+			res->nvcpus = strtonum(optarg, 1,
+			    VMM_MAX_VCPUS_PER_VM, &errstr);
+			if (errstr != NULL)
+				errx(1, "invalid cpu count: %s", errstr);
 			break;
 		case 't':
 			if (parse_instance(res, optarg) == -1)

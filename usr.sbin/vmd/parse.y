@@ -121,7 +121,7 @@ typedef struct {
 %token	INCLUDE ERROR
 %token	ADD AGENTX ALLOW BOOT CDROM CONTEXT DEVICE DISABLE DISK DOWN ENABLE
 %token	FORMAT GROUP
-%token	INET6 INSTANCE INTERFACE LLADDR LOCAL LOCKED MEMORY NET NIFS OWNER
+%token	INET6 INSTANCE INTERFACE LLADDR LOCAL LOCKED MEMORY NCPUS NET NIFS OWNER
 %token	PATH PREFIX RDOMAIN SIZE SOCKET SWITCH UP VM VMID STAGGERED START
 %token  PARALLEL DELAY SEV SEVES
 %token	<v.number>	NUMBER
@@ -503,6 +503,17 @@ vm_opts		: disable			{
 			free($2);
 			vmc.vmc_flags |= VMOP_CREATE_CDROM;
 		}
+		| NCPUS NUMBER			{
+			if (vmc.vmc_ncpus != 0) {
+				yyerror("cpu count specified more than once");
+				YYERROR;
+			}
+			if ($2 < 1 || $2 > VMM_MAX_VCPUS_PER_VM) {
+				yyerror("invalid cpu count: %lld", $2);
+				YYERROR;
+			}
+			vmc.vmc_ncpus = (unsigned int)$2;
+		}
 		| NIFS NUMBER			{
 			if (vmc.vmc_nnics != 0) {
 				yyerror("interfaces specified more than once");
@@ -827,6 +838,7 @@ lookup(char *s)
 		{ "boot",		BOOT },
 		{ "cdrom",		CDROM },
 		{ "context",		CONTEXT},
+		{ "cpu",		NCPUS },
 		{ "delay",		DELAY },
 		{ "device",		DEVICE },
 		{ "disable",		DISABLE },

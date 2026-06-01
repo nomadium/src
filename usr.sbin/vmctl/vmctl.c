@@ -71,8 +71,8 @@ struct imsgbuf *ibuf;
  *  ENOMEM if a memory allocation failure occurred.
  */
 int
-vm_start(uint32_t start_id, const char *name, size_t memsize, int nnics,
-    char **nics, int ndisks, char **disks, enum vm_disk_fmt *disktypes,
+vm_start(uint32_t start_id, const char *name, size_t memsize, int ncpus,
+    int nnics, char **nics, int ndisks, char **disks, enum vm_disk_fmt *disktypes,
     char *kernel, char *iso, char *instance, unsigned int bootdevice)
 {
 	struct vmop_create_params vmc;
@@ -126,7 +126,7 @@ vm_start(uint32_t start_id, const char *name, size_t memsize, int nnics,
 	vmc.vmc_nmemranges = 1;
 	vmc.vmc_memranges[0].vmr_size = memsize;
 
-	vmc.vmc_ncpus = 1;
+	vmc.vmc_ncpus = (ncpus > 0) ? (unsigned int)ncpus : 1;
 	vmc.vmc_id = start_id;
 
 	vmc.vmc_ndisks = ndisks;
