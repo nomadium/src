@@ -367,10 +367,6 @@ vm_create(struct vm_create_params *vcp, struct proc *p)
 	if (memsize == 0)
 		return (EINVAL);
 
-	/* XXX - support UP only (for now) */
-	if (vcp->vcp_ncpus != 1)
-		return (EINVAL);
-
 	/*
 	 * Increment global counts early to see if the capacity limits
 	 * would be violated and prevent vmm(4) from disabling any
