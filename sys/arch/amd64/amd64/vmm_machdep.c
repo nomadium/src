@@ -6111,6 +6111,16 @@ vmx_handle_wrmsr(struct vcpu *vcpu)
 		vmm_pv_wall_clock(vcpu,
 		    (*rax & 0xFFFFFFFFULL) | (*rdx  << 32));
 		break;
+	case MSR_X2APIC_BASE + LAPIC_ICRLO / 16:
+		/* x2APIC ICR, MSR 0x830 */
+		if ((val & LAPIC_DLMODE_MASK) == LAPIC_DLMODE_STARTUP) {
+			vcpu->vc_exit.vesipi.vex_dest = val >> 32;
+			vcpu->vc_exit.vesipi.vex_vector = val & 0xFF;
+			vcpu->vc_gueststate.vg_rip += insn_length;
+			vcpu->vc_gueststate.vg_exit_reason = VMX_EXIT_SIPI;
+			return (EAGAIN);
+		}
+		break;
 #ifdef VMM_DEBUG
 	default:
 		/*
@@ -6175,6 +6185,16 @@ svm_handle_msr(struct vcpu *vcpu)
 		case KVM_MSR_WALL_CLOCK:
 			vmm_pv_wall_clock(vcpu,
 			    (*rax & 0xFFFFFFFFULL) | (*rdx  << 32));
+			break;
+		case MSR_X2APIC_BASE + LAPIC_ICRLO / 16:
+			/* x2APIC ICR, MSR 0x830 */
+			if ((val & LAPIC_DLMODE_MASK) == LAPIC_DLMODE_STARTUP) {
+				vcpu->vc_exit.vesipi.vex_dest = val >> 32;
+				vcpu->vc_exit.vesipi.vex_vector = val & 0xFF;
+				vcpu->vc_gueststate.vg_rip += insn_length;
+				vcpu->vc_gueststate.vg_exit_reason = VMX_EXIT_SIPI;
+				return (EAGAIN);
+			}
 			break;
 		default:
 			/* Log the access, to be able to identify unknown MSRs */
