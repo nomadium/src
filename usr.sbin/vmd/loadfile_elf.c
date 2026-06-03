@@ -99,6 +99,7 @@
 #include <machine/specialreg.h>
 #include <machine/pte.h>
 
+#include "acpi.h"
 #include "loadfile.h"
 #include "vmd.h"
 
@@ -253,6 +254,8 @@ loadfile_elf(gzFile fp, struct vmd_vm *vm, struct vcpu_reg_state *vrs,
 	n = create_bios_memmap(&vm->vm_params, memmap);
 	bootargsz = push_bootargs(memmap, n, bootmac);
 	stacksize = push_stack(bootargsz, marks[MARK_END]);
+
+	acpi_write_tables(vm->vm_params.vmc_ncpus);
 
 	vrs->vrs_gprs[VCPU_REGS_RIP] = (uint64_t)marks[MARK_ENTRY];
 	vrs->vrs_gprs[VCPU_REGS_RSP] = (uint64_t)(STACK_PAGE + PAGE_SIZE) - stacksize;
