@@ -53,6 +53,7 @@ int	 translate_gva(struct vm_exit*, uint64_t, uint64_t *, int);
 static int	loadfile_bios(gzFile, off_t, struct vcpu_reg_state *);
 static int	vcpu_exit_eptviolation(struct vm_run_params *);
 static void	vcpu_exit_inout(struct vm_run_params *);
+static int	vcpu_exit_sipi(struct vm_run_params *);
 
 extern struct vmd_vm	*current_vm;
 extern int		 con_fd;
@@ -486,6 +487,44 @@ vcpu_exit_inout(struct vm_run_params *vrp)
 }
 
 /*
+ * vcpu_exit_sipi
+ *
+ * Handle a SIPI exit: configure the target AP's register state for real-mode
+ * execution at the startup address encoded in the SIPI vector, then wake the
+ * AP's run thread.
+ *
+ * Parameters:
+ *  vrp: vcpu run parameters from the BSP's SIPI exit
+ *
+ * Return values:
+ *  0: AP configured and woken successfully
+ *  EIO: vcpu_reset failed
+ */
+static int
+vcpu_exit_sipi(struct vm_run_params *vrp)
+{
+	struct vm_exit_sipi *ves = &vrp->vrp_exit->vesipi;
+	struct vcpu_reg_state vrs;
+	uint32_t dest = ves->vex_dest;
+	uint8_t vector = ves->vex_vector;
+
+	memcpy(&vrs, &vcpu_init_flat16, sizeof(vrs));
+	vrs.vrs_gprs[VCPU_REGS_RIP] = 0;
+	vrs.vrs_sregs[VCPU_REGS_CS].vsi_sel = (uint16_t)vector << 8;
+	vrs.vrs_sregs[VCPU_REGS_CS].vsi_base = (uint64_t)vector << 12;
+
+	if (vcpu_reset(vrp->vrp_vm_id, dest, &vrs)) {
+		log_warnx("failed to reset AP vcpu %u for SIPI", dest);
+		return (EIO);
+	}
+
+	vcpu_unhalt(dest);
+	vcpu_signal_run(dest);
+
+	return (0);
+}
+
+/*
  * vcpu_exit
  *
  * Handle a vcpu exit. This function is called when it is determined that
@@ -534,6 +573,11 @@ vcpu_exit(struct vm_run_params *vrp)
 	case VMX_EXIT_IO:
 	case SVM_VMEXIT_IOIO:
 		vcpu_exit_inout(vrp);
+		break;
+	case VMX_EXIT_SIPI:
+		ret = vcpu_exit_sipi(vrp);
+		if (ret)
+			return (ret);
 		break;
 	case VMX_EXIT_HLT:
 	case SVM_VMEXIT_HLT:

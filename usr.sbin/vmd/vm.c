@@ -693,7 +693,7 @@ run_vm(struct vmd_vm *vm, struct vcpu_reg_state *vrs)
 			return (ret);
 		}
 
-		vcpu_hlt[i] = 0;
+		vcpu_hlt[i] = (i != 0) ? 1 : 0;
 
 		/* Start each VCPU run thread at vcpu_run_loop */
 		ret = pthread_create(&tid[i], NULL, vcpu_run_loop, vrp[i]);
