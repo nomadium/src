@@ -518,8 +518,15 @@ vcpu_exit_sipi(struct vm_run_params *vrp)
 		return (EIO);
 	}
 
+	/*
+	 * Do not wake the AP thread until IPI delivery (fixed delivery mode
+	 * writes to the x2APIC ICR) is implemented. Without IPI support the
+	 * BSP's TLB shootdowns and reschedule IPIs are silently dropped,
+	 * causing the guest to hang or panic. The BSP will time out waiting
+	 * for the APs to respond and continue as a uniprocessor system.
 	vcpu_unhalt(dest);
 	vcpu_signal_run(dest);
+	 */
 
 	return (0);
 }
