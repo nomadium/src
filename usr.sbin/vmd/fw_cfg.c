@@ -23,6 +23,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "acpi.h"
 #include "atomicio.h"
 #include "pci.h"
 #include "vmd.h"
@@ -95,6 +96,8 @@ fw_cfg_init(struct vmop_create_params *vmc)
 		e820_len += sizeof(bios_memmap_t);
 	}
 	fw_cfg_add_file("etc/e820", &e820, e820_len);
+
+	acpi_register_fw_cfg(vmc->vmc_ncpus);
 
 	/* do not double print chars on serial port */
 	fw_cfg_add_file("etc/screen-and-debug", &sd, sizeof(sd));

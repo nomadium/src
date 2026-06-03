@@ -25,6 +25,10 @@
 #define	FW_CFG_IO_DMA_ADDR_HIGH	0x514
 #define	FW_CFG_IO_DMA_ADDR_LOW	0x518
 
+#define FW_CFG_TABLE_LOADER  "etc/table-loader"
+#define FW_CFG_ACPI_TABLES   "etc/acpi/tables"
+#define FW_CFG_ACPI_RSDP     "etc/acpi/rsdp"
+
 void	fw_cfg_init(struct vmop_create_params *);
 uint8_t	vcpu_exit_fw_cfg(struct vm_run_params *);
 uint8_t	vcpu_exit_fw_cfg_dma(struct vm_run_params *);
