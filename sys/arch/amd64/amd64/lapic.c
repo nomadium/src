@@ -538,8 +538,24 @@ lapic_calibrate_timer(struct cpu_info *ci)
 	u_long s;
 	int i;
 
-	if (lapic_per_second)
-		goto skip_calibration;
+	if (lapic_per_second) {
+		/*
+		 * A frequency was pre-populated from CPU model tables.
+		 * Verify the LAPIC timer actually ticks before trusting it:
+		 * on bare-metal hardware the timer decrements normally, but on
+		 * hypervisors that do not emulate it the initial-count write is
+		 * discarded and the current-count register reads as zero.
+		 */
+		lapic_timer_oneshot(LAPIC_LVTT_M, 0x80000000);
+		s = intr_disable();
+		wait_next_cycle();
+		if (lapic_gettick() != 0) {
+			intr_restore(s);
+			goto skip_calibration;
+		}
+		intr_restore(s);
+		lapic_per_second = 0;
+	}
 
 	if (mp_verbose)
 		printf("%s: calibrating local timer\n", ci->ci_dev->dv_xname);
