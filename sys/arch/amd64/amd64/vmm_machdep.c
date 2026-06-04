@@ -6119,6 +6119,12 @@ vmx_handle_wrmsr(struct vcpu *vcpu)
 			vcpu->vc_gueststate.vg_rip += insn_length;
 			vcpu->vc_gueststate.vg_exit_reason = VMX_EXIT_SIPI;
 			return (EAGAIN);
+		} else if ((val & LAPIC_DLMODE_MASK) == LAPIC_DLMODE_FIXED) {
+			vcpu->vc_exit.vexipi.vex_dest = val >> 32;
+			vcpu->vc_exit.vexipi.vex_vector = val & 0xFF;
+			vcpu->vc_gueststate.vg_rip += insn_length;
+			vcpu->vc_gueststate.vg_exit_reason = VMX_EXIT_IPI;
+			return (EAGAIN);
 		}
 		break;
 #ifdef VMM_DEBUG
@@ -6193,6 +6199,12 @@ svm_handle_msr(struct vcpu *vcpu)
 				vcpu->vc_exit.vesipi.vex_vector = val & 0xFF;
 				vcpu->vc_gueststate.vg_rip += insn_length;
 				vcpu->vc_gueststate.vg_exit_reason = VMX_EXIT_SIPI;
+				return (EAGAIN);
+			} else if ((val & LAPIC_DLMODE_MASK) == LAPIC_DLMODE_FIXED) {
+				vcpu->vc_exit.vexipi.vex_dest = val >> 32;
+				vcpu->vc_exit.vexipi.vex_vector = val & 0xFF;
+				vcpu->vc_gueststate.vg_rip += insn_length;
+				vcpu->vc_gueststate.vg_exit_reason = VMX_EXIT_IPI;
 				return (EAGAIN);
 			}
 			break;
