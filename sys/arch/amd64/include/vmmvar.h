@@ -86,6 +86,7 @@
 #define VMX_EXIT_RDSEED				61
 #define VMX_EXIT_XSAVES				63
 #define VMX_EXIT_XRSTORS			64
+#define VMX_EXIT_IPI				0x0200	/* synthetic: Fixed IPI intercepted */
 
 #define VM_EXIT_TERMINATED			0xFFFE
 #define VM_EXIT_NONE				0xFFFF
@@ -351,6 +352,14 @@ struct vm_exit_sipi {
 };
 
 /*
+ *  vm_exit_ipi			: describes a Fixed-delivery IPI exit (x2APIC ICR write)
+ */
+struct vm_exit_ipi {
+	uint32_t	vex_dest;	/* destination APIC ID (= vcpu_id) */
+	uint8_t		vex_vector;	/* interrupt vector to deliver */
+};
+
+/*
  *  vm_exit_eptviolation	: describes an EPT VIOLATION exit
  */
 struct vm_exit_eptviolation {
@@ -478,6 +487,7 @@ struct vm_exit {
 		struct vm_exit_inout		vei;	/* IN/OUT exit */
 		struct vm_exit_eptviolation	vee;	/* EPT VIOLATION exit*/
 		struct vm_exit_sipi		vesipi;	/* SIPI exit */
+		struct vm_exit_ipi		vexipi;	/* Fixed IPI exit */
 	};
 
 	struct vcpu_reg_state		vrs;
