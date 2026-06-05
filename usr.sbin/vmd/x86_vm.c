@@ -54,6 +54,7 @@ static int	loadfile_bios(gzFile, off_t, struct vcpu_reg_state *);
 static int	vcpu_exit_eptviolation(struct vm_run_params *);
 static void	vcpu_exit_inout(struct vm_run_params *);
 static int	vcpu_exit_sipi(struct vm_run_params *);
+static int	vcpu_exit_ipi(struct vm_run_params *);
 
 extern struct vmd_vm	*current_vm;
 extern int		 con_fd;
@@ -518,15 +519,39 @@ vcpu_exit_sipi(struct vm_run_params *vrp)
 		return (EIO);
 	}
 
-	/*
-	 * Do not wake the AP thread until IPI delivery (fixed delivery mode
-	 * writes to the x2APIC ICR) is implemented. Without IPI support the
-	 * BSP's TLB shootdowns and reschedule IPIs are silently dropped,
-	 * causing the guest to hang or panic. The BSP will time out waiting
-	 * for the APs to respond and continue as a uniprocessor system.
 	vcpu_unhalt(dest);
 	vcpu_signal_run(dest);
-	 */
+
+	return (0);
+}
+
+/*
+ * vcpu_exit_ipi
+ *
+ * Handle a Fixed-delivery IPI exit: queue the interrupt vector on the
+ * target VCPU, kick it out of the guest if it is currently running, and
+ * wake it if it is halted.
+ *
+ * Parameters:
+ *  vrp: vcpu run parameters from the sender's IPI exit
+ *
+ * Return values:
+ *  0: IPI queued successfully
+ */
+static int
+vcpu_exit_ipi(struct vm_run_params *vrp)
+{
+	struct vm_exit_ipi *vei = &vrp->vrp_exit->vexipi;
+	uint32_t dest = vei->vex_dest;
+	uint8_t vector = vei->vex_vector;
+
+	vcpu_queue_ipi(dest, vector);
+
+	if (vcpu_intr(vrp->vrp_vm_id, dest, 1))
+		log_warnx("failed to signal pending IPI for vcpu %u", dest);
+
+	vcpu_unhalt(dest);
+	vcpu_signal_run(dest);
 
 	return (0);
 }
@@ -583,6 +608,11 @@ vcpu_exit(struct vm_run_params *vrp)
 		break;
 	case VMX_EXIT_SIPI:
 		ret = vcpu_exit_sipi(vrp);
+		if (ret)
+			return (ret);
+		break;
+	case VMX_EXIT_IPI:
+		ret = vcpu_exit_ipi(vrp);
 		if (ret)
 			return (ret);
 		break;

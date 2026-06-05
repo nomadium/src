@@ -70,6 +70,8 @@ pthread_mutex_t vcpu_unpause_mtx[VMM_MAX_VCPUS_PER_VM];
 pthread_mutex_t vm_mtx;
 uint8_t vcpu_hlt[VMM_MAX_VCPUS_PER_VM];
 uint8_t vcpu_done[VMM_MAX_VCPUS_PER_VM];
+uint8_t vcpu_ipi_pending[VMM_MAX_VCPUS_PER_VM];
+uint8_t vcpu_ipi_vector[VMM_MAX_VCPUS_PER_VM];
 
 /*
  * vm_main
@@ -885,14 +887,19 @@ vcpu_run_loop(void *arg)
 			break;
 		}
 
-		if (vrp->vrp_irqready && intr_pending(current_vm)) {
+		if (vrp->vrp_irqready && vcpu_ipi_pending[n]) {
+			vrp->vrp_inject.vie_vector = vcpu_ipi_vector[n];
+			vrp->vrp_inject.vie_type = VCPU_INJECT_INTR;
+			vcpu_ipi_pending[n] = 0;
+		} else if (vrp->vrp_irqready && intr_pending(current_vm)) {
 			vrp->vrp_inject.vie_vector = intr_ack(current_vm);
 			vrp->vrp_inject.vie_type = VCPU_INJECT_INTR;
 		} else
 			vrp->vrp_inject.vie_type = VCPU_INJECT_NONE;
 
 		/* Still more interrupts pending? */
-		vrp->vrp_intr_pending = intr_pending(current_vm);
+		vrp->vrp_intr_pending = intr_pending(current_vm) ||
+		    vcpu_ipi_pending[n];
 
 		if (ioctl(env->vmd_fd, VMM_IOC_RUN, vrp) == -1) {
 			/* If run ioctl failed, exit */
@@ -1147,5 +1154,14 @@ vcpu_signal_run(uint32_t vcpu_id)
 	ret = pthread_cond_signal(&vcpu_run_cond[vcpu_id]);
 	if (ret)
 		fatalx("%s: can't signal (%d)", __func__, ret);
+	mutex_unlock(&vcpu_run_mtx[vcpu_id]);
+}
+
+void
+vcpu_queue_ipi(uint32_t vcpu_id, uint8_t vector)
+{
+	mutex_lock(&vcpu_run_mtx[vcpu_id]);
+	vcpu_ipi_vector[vcpu_id] = vector;
+	vcpu_ipi_pending[vcpu_id] = 1;
 	mutex_unlock(&vcpu_run_mtx[vcpu_id]);
 }
