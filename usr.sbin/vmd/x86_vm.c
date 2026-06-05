@@ -509,6 +509,14 @@ vcpu_exit_sipi(struct vm_run_params *vrp)
 	uint32_t dest = ves->vex_dest;
 	uint8_t vector = ves->vex_vector;
 
+	/*
+	 * Real hardware ignores SIPIs to an AP that has already left
+	 * wait-for-SIPI state. The BSP sends two SIPIs 200us apart;
+	 * skip the second one so we do not reset the AP mid-execution.
+	 */
+	if (!vcpu_is_halted(dest))
+		return (0);
+
 	memcpy(&vrs, &vcpu_init_flat16, sizeof(vrs));
 	vrs.vrs_gprs[VCPU_REGS_RIP] = 0;
 	vrs.vrs_sregs[VCPU_REGS_CS].vsi_sel = (uint16_t)vector << 8;

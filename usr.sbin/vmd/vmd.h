@@ -549,6 +549,7 @@ void	 get_input_data(struct vm_exit *, uint32_t *);
 /* vm.c (mi functions) */
 void	 vcpu_halt(uint32_t);
 void	 vcpu_unhalt(uint32_t);
+int	 vcpu_is_halted(uint32_t);
 void	 vcpu_signal_run(uint32_t);
 void	 vcpu_queue_ipi(uint32_t, uint8_t);
 int 	 vcpu_intr(uint32_t, uint32_t, uint8_t);

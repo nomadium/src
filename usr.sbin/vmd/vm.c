@@ -1145,6 +1145,17 @@ vcpu_unhalt(uint32_t vcpu_id)
 	mutex_unlock(&vm_mtx);
 }
 
+int
+vcpu_is_halted(uint32_t vcpu_id)
+{
+	int halted;
+
+	mutex_lock(&vm_mtx);
+	halted = vcpu_hlt[vcpu_id];
+	mutex_unlock(&vm_mtx);
+	return (halted);
+}
+
 void
 vcpu_signal_run(uint32_t vcpu_id)
 {
