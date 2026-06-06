@@ -527,6 +527,10 @@ vcpu_exit_sipi(struct vm_run_params *vrp)
 		return (EIO);
 	}
 
+	log_warnx("%s: SIPI to vcpu %u vector 0x%x "
+	    "(CS.base=0x%llx): waking AP", __func__, dest, vector,
+	    (unsigned long long)vrs.vrs_sregs[VCPU_REGS_CS].vsi_base);
+
 	vcpu_unhalt(dest);
 	vcpu_signal_run(dest);
 

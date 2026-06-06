@@ -813,6 +813,8 @@ vcpu_run_loop(void *arg)
 	intptr_t ret = 0;
 	uint32_t n = vrp->vrp_vcpu_id;
 	int paused = 0, halted = 0;
+	int first_run = (n != 0) ? 1 : 0;
+	int first_exit = (n != 0) ? 1 : 0;
 
 	for (;;) {
 		ret = pthread_mutex_lock(&vcpu_run_mtx[n]);
@@ -901,6 +903,12 @@ vcpu_run_loop(void *arg)
 		vrp->vrp_intr_pending = intr_pending(current_vm) ||
 		    vcpu_ipi_pending[n];
 
+		if (first_run) {
+			log_warnx("%s: vcpu %u first VMM_IOC_RUN",
+			    __func__, n);
+			first_run = 0;
+		}
+
 		if (ioctl(env->vmd_fd, VMM_IOC_RUN, vrp) == -1) {
 			/* If run ioctl failed, exit */
 			ret = errno;
@@ -909,8 +917,24 @@ vcpu_run_loop(void *arg)
 			break;
 		}
 
+		if (n != 0 && vrp->vrp_exit_reason != VM_EXIT_NONE) {
+			if (first_exit) {
+				log_warnx("%s: vcpu %u first exit "
+				    "reason=0x%x irqready=%u",
+				    __func__, n, vrp->vrp_exit_reason,
+				    vrp->vrp_irqready);
+				first_exit = 0;
+			}
+			log_debug("%s: vcpu %u exit_reason=0x%x irqready=%u",
+			    __func__, n, vrp->vrp_exit_reason,
+			    vrp->vrp_irqready);
+		}
+
 		/* If the VM is terminating, exit normally */
 		if (vrp->vrp_exit_reason == VM_EXIT_TERMINATED) {
+			if (n != 0)
+				log_warnx("%s: vcpu %u terminated unexpectedly",
+				    __func__, n);
 			ret = (intptr_t)NULL;
 			break;
 		}
