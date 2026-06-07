@@ -407,7 +407,7 @@ push_stack(uint32_t bootargsz, uint32_t end)
 	stack[--loc] = end;
 	stack[--loc] = 0x0e;
 	stack[--loc] = MAKEBOOTDEV(0x4, 0, 0, 0, 0); /* bootdev: sd0a */
-	stack[--loc] = 0;
+	stack[--loc] = RB_SINGLE; /* XXX: temporary, force single-user boot */
 
 	write_mem(STACK_PAGE, &stack, PAGE_SIZE);
 	sev_register_encryption(STACK_PAGE, PAGE_SIZE);
