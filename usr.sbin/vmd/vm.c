@@ -893,14 +893,24 @@ vcpu_run_loop(void *arg)
 			vrp->vrp_inject.vie_vector = vcpu_ipi_vector[n];
 			vrp->vrp_inject.vie_type = VCPU_INJECT_INTR;
 			vcpu_ipi_pending[n] = 0;
-		} else if (vrp->vrp_irqready && intr_pending(current_vm)) {
-			vrp->vrp_inject.vie_vector = intr_ack(current_vm);
-			vrp->vrp_inject.vie_type = VCPU_INJECT_INTR;
+		} else if (n == 0 && vrp->vrp_irqready && intr_pending(current_vm)) {
+			/*
+			 * Only deliver i8259 PIC interrupts to the BSP (VCPU 0).
+			 * APs receive only IPIs; delivering PIC vectors to APs
+			 * causes spurious injections (intr_ack returns 0xFFFF
+			 * which truncates to vector 0xFF).
+			 */
+			int vec = intr_ack(current_vm);
+			if (vec != 0xFFFF) {
+				vrp->vrp_inject.vie_vector = (uint8_t)vec;
+				vrp->vrp_inject.vie_type = VCPU_INJECT_INTR;
+			} else
+				vrp->vrp_inject.vie_type = VCPU_INJECT_NONE;
 		} else
 			vrp->vrp_inject.vie_type = VCPU_INJECT_NONE;
 
 		/* Still more interrupts pending? */
-		vrp->vrp_intr_pending = intr_pending(current_vm) ||
+		vrp->vrp_intr_pending = (n == 0 && intr_pending(current_vm)) ||
 		    vcpu_ipi_pending[n];
 
 		if (first_run) {
