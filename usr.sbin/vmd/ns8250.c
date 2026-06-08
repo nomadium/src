@@ -149,8 +149,20 @@ com_rcv_event(int fd, short kind, void *arg)
 		return;
 	}
 
-	if ((com1_dev.regs.lsr & LSR_RXRDY) == 0)
+	if ((com1_dev.regs.lsr & LSR_RXRDY) == 0) {
 		com_rcv(&com1_dev, (uintptr_t)arg, 0);
+	} else {
+		/*
+		 * Guest hasn't read the previous byte yet; stop firing EV_READ
+		 * until the data register is consumed (vcpu_process_com_data
+		 * re-adds the event on the IN path). Without this, the
+		 * EV_PERSIST event fires in a tight loop and spins both the
+		 * event thread and vcpu-0 via repeated vcpu_assert_irq calls.
+		 */
+		event_del(&com1_dev.event);
+		mutex_unlock(&com1_dev.mutex);
+		return;
+	}
 
 	/* If pending interrupt, inject */
 	if ((com1_dev.regs.iir & IIR_NOPEND) == 0) {
@@ -292,6 +304,8 @@ vcpu_process_com_data(struct vm_exit *vei, uint32_t vm_id, uint32_t vcpu_id)
 			set_return_data(vei, com1_dev.regs.data);
 			com1_dev.regs.data = 0x0;
 			com1_dev.regs.lsr &= ~LSR_RXRDY;
+			/* Re-enable RX event now that the byte has been consumed. */
+			event_add(&com1_dev.event, NULL);
 		} else {
 			set_return_data(vei, com1_dev.regs.data);
 			log_debug("%s: guest reading com1 when not ready",
