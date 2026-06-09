@@ -75,6 +75,8 @@ struct ns8250_dev {
 	uint32_t pause_ct;
 };
 
+extern struct ns8250_dev com1_dev;
+
 void ns8250_init(int, uint32_t);
 uint8_t vcpu_exit_com(struct vm_run_params *);
 uint8_t vcpu_process_com_data(struct vm_exit *, uint32_t, uint32_t);

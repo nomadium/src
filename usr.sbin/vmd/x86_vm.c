@@ -457,6 +457,42 @@ vcpu_exit_inout(struct vm_run_params *vrp)
 	struct vm_exit *vei = vrp->vrp_exit;
 	uint8_t intr = 0xFF;
 
+	/*
+	 * Diagnostic: track I/O exit histogram for vcpu-0.
+	 * Ports 0x3F8-0x3FF are the COM1 UART registers (offset 0-7).
+	 * Print a summary every 100k exits so we can see what's spinning.
+	 */
+	if (vrp->vrp_vcpu_id == 0) {
+		static uint64_t io_ctr;
+		static uint64_t uart_ctr[8];  /* one slot per COM1 register */
+		static uint64_t other_ctr;
+		uint16_t port = vei->vei.vei_port;
+
+		if (port >= 0x3F8 && port <= 0x3FF)
+			uart_ctr[port - 0x3F8]++;
+		else
+			other_ctr++;
+
+		if (++io_ctr % 100000 == 0)
+			log_warnx("DIAG vcpu0 io=%llu "
+			    "uart[DATA=%llu IER=%llu IIR=%llu LCR=%llu "
+			    "MCR=%llu LSR=%llu MSR=%llu SCR=%llu] "
+			    "other=%llu "
+			    "iir=0x%x lsr=0x%x ier=0x%x",
+			    (unsigned long long)io_ctr,
+			    (unsigned long long)uart_ctr[0],
+			    (unsigned long long)uart_ctr[1],
+			    (unsigned long long)uart_ctr[2],
+			    (unsigned long long)uart_ctr[3],
+			    (unsigned long long)uart_ctr[4],
+			    (unsigned long long)uart_ctr[5],
+			    (unsigned long long)uart_ctr[6],
+			    (unsigned long long)uart_ctr[7],
+			    (unsigned long long)other_ctr,
+			    com1_dev.regs.iir, com1_dev.regs.lsr,
+			    com1_dev.regs.ier);
+	}
+
 	if (vei->vei.vei_rep || vei->vei.vei_string) {
 #ifdef MMIO_DEBUG
 		log_info("%s: %s%s%s %d-byte, enc=%d, data=0x%08x, port=0x%04x",
