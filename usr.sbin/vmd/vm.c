@@ -815,8 +815,6 @@ vcpu_run_loop(void *arg)
 	int paused = 0, halted = 0;
 	int first_run = (n != 0) ? 1 : 0;
 	int first_exit = (n != 0) ? 1 : 0;
-	/* XXX: exit-rate diagnostic for vcpu 0 spin debugging */
-	uint64_t exit_ctr = 0, intr_win_ctr = 0, io_ctr = 0, other_ctr = 0;
 
 	for (;;) {
 		ret = pthread_mutex_lock(&vcpu_run_mtx[n]);
@@ -915,13 +913,6 @@ vcpu_run_loop(void *arg)
 		vrp->vrp_intr_pending = (n == 0 && intr_pending(current_vm)) ||
 		    vcpu_ipi_pending[n];
 
-		/* XXX: diagnose IPI-pending spin (vcpu_ipi_pending but !irqready) */
-		if (n != 0 && vcpu_ipi_pending[n] && !vrp->vrp_irqready)
-			log_warnx("%s: vcpu %u: IPI vec=0x%x pending but "
-			    "irqready=0, exit_reason=0x%x -- AP spin",
-			    __func__, n, vcpu_ipi_vector[n],
-			    vrp->vrp_exit_reason);
-
 		if (first_run) {
 			log_warnx("%s: vcpu %u first VMM_IOC_RUN",
 			    __func__, n);
@@ -947,33 +938,6 @@ vcpu_run_loop(void *arg)
 			log_debug("%s: vcpu %u exit_reason=0x%x irqready=%u",
 			    __func__, n, vrp->vrp_exit_reason,
 			    vrp->vrp_irqready);
-		}
-
-		/* XXX: exit-rate diagnostic for vcpu 0 spin debugging */
-		if (n == 0) {
-			exit_ctr++;
-			switch (vrp->vrp_exit_reason) {
-			case VMX_EXIT_INT_WINDOW:
-			case SVM_VMEXIT_VINTR:
-				intr_win_ctr++;
-				break;
-			case VMX_EXIT_IO:
-			case SVM_VMEXIT_IOIO:
-				io_ctr++;
-				break;
-			case VM_EXIT_NONE:
-				break;
-			default:
-				other_ctr++;
-				break;
-			}
-			if (exit_ctr % 100000 == 0)
-				log_warnx("%s: vcpu0 exits=%llu "
-				    "int_win=%llu io=%llu other=%llu "
-				    "intr_pending=%d irqready=%u last_reason=0x%x",
-				    __func__, exit_ctr, intr_win_ctr, io_ctr,
-				    other_ctr, intr_pending(current_vm),
-				    vrp->vrp_irqready, vrp->vrp_exit_reason);
 		}
 
 		/* If the VM is terminating, exit normally */

@@ -54,6 +54,9 @@ ns8250_pipe_dispatch(int fd, short event, void *arg)
 	case NS8250_RATELIMIT:
 		evtimer_add(&com1_dev.rate, &com1_dev.rate_tv);
 		break;
+	case NS8250_REARM_RX:
+		event_add(&com1_dev.event, NULL);
+		break;
 	default:
 		fatalx("%s: unexpected pipe message %d", __func__, msg);
 	}
@@ -304,8 +307,13 @@ vcpu_process_com_data(struct vm_exit *vei, uint32_t vm_id, uint32_t vcpu_id)
 			set_return_data(vei, com1_dev.regs.data);
 			com1_dev.regs.data = 0x0;
 			com1_dev.regs.lsr &= ~LSR_RXRDY;
-			/* Re-enable RX event now that the byte has been consumed. */
-			event_add(&com1_dev.event, NULL);
+			/*
+			 * Rearm the RX read event via the pipe so the event
+			 * thread makes the event_add call. event_add is not
+			 * thread-safe and must not be called from the VCPU
+			 * thread while event_dispatch is running.
+			 */
+			vm_pipe_send(&dev_pipe, NS8250_REARM_RX);
 		} else {
 			set_return_data(vei, com1_dev.regs.data);
 			log_debug("%s: guest reading com1 when not ready",
