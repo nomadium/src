@@ -866,8 +866,20 @@ vcpu_run_loop(void *arg)
 			}
 		}
 
-		/* If we are halted and not paused, wait */
-		if (halted) {
+		/*
+		 * If halted and not paused, wait.
+		 *
+		 * Use 'while' (not 'if') to re-check the condition after
+		 * spurious wakeups. Also check vcpu_ipi_pending[n] under
+		 * vcpu_run_mtx[n]: vcpu_queue_ipi sets it while holding this
+		 * same mutex, so if a wake signal was sent before we entered
+		 * cond_wait, the IPI flag will be visible here and we will
+		 * skip the wait. Without this check, a signal from
+		 * vcpu_signal_run that fires before pthread_cond_wait is
+		 * reached is lost, leaving the AP halted while the BSP spins
+		 * waiting for its IPI acknowledgment.
+		 */
+		while (halted && !vcpu_ipi_pending[n]) {
 			ret = pthread_cond_wait(&vcpu_run_cond[n],
 			    &vcpu_run_mtx[n]);
 
@@ -875,10 +887,24 @@ vcpu_run_loop(void *arg)
 				log_warnx(
 				    "%s: can't wait on cond (%d)",
 				    __func__, (int)ret);
-				(void)pthread_mutex_unlock(
-				    &vcpu_run_mtx[n]);
 				break;
 			}
+
+			mutex_lock(&vm_mtx);
+			halted = vcpu_hlt[n];
+			mutex_unlock(&vm_mtx);
+		}
+
+		/*
+		 * If the while loop exited due to a cond_wait error (ret != 0),
+		 * we still hold vcpu_run_mtx[n] (POSIX guarantees the mutex is
+		 * re-acquired on error return from pthread_cond_wait).  Unlock
+		 * it and abort the run loop. In the normal case (ret == 0) the
+		 * regular unlock below handles it.
+		 */
+		if (ret) {
+			(void)pthread_mutex_unlock(&vcpu_run_mtx[n]);
+			break;
 		}
 
 		ret = pthread_mutex_unlock(&vcpu_run_mtx[n]);
