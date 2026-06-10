@@ -574,8 +574,19 @@ vcpu_process_com_ier(struct vm_exit *vei)
 			return;
 		}
 		com1_dev.regs.ier = vei->vei.vei_data;
-		if (com1_dev.regs.ier & IER_ETXRDY)
+		if (com1_dev.regs.ier & IER_ETXRDY) {
+			/*
+			 * TX holding register is always empty; assert TXRDY
+			 * interrupt immediately when ETXRDY is enabled.
+			 * Both bits must be updated together: setting
+			 * IIR_TXRDY without clearing IIR_NOPEND leaves a
+			 * phantom bit that combines with a later IIR_RXRDY
+			 * assert to produce IIR=0x06, which the guest
+			 * misidentifies as IIR_RLS (line-status interrupt).
+			 */
 			com1_dev.regs.iir |= IIR_TXRDY;
+			com1_dev.regs.iir &= ~IIR_NOPEND;
+		}
 	} else {
 		if (com1_dev.regs.lcr & LCR_DLAB) {
 			set_return_data(vei, com1_dev.regs.divhi);
@@ -617,6 +628,8 @@ vcpu_exit_com(struct vm_run_params *vrp)
 		break;
 	case COM1_IER:
 		vcpu_process_com_ier(vei);
+		if ((com1_dev.regs.iir & IIR_NOPEND) == 0)
+			intr = com1_dev.irq;
 		break;
 	case COM1_IIR:
 		vcpu_process_com_iir(vei);
