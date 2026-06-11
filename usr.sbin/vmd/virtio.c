@@ -1632,6 +1632,9 @@ virtio_dev_launch(struct vmd_vm *vm, struct virtio_dev *dev)
 		dev->sync_fd = sync_fds[0];
 		dev->async_fd = async_fds[0];
 		vm_device_pipe(dev, virtio_dispatch_dev, NULL);
+
+		if (pthread_mutex_init(&dev->sync_io_mtx, NULL) != 0)
+			fatal("pthread_mutex_init: sync_io_mtx");
 	} else {
 		/* Child */
 		close_fd(async_fds[0]);
@@ -1846,6 +1849,8 @@ virtio_pci_io(int dir, uint16_t reg, uint32_t *data, uint8_t *intr,
 	} else
 		msg.type = VIODEV_MSG_IO_READ;
 
+	mutex_lock(&dev->sync_io_mtx);
+
 	if (msg.type == VIODEV_MSG_IO_WRITE) {
 		/*
 		 * Write request. No reply expected.
@@ -1855,10 +1860,12 @@ virtio_pci_io(int dir, uint16_t reg, uint32_t *data, uint8_t *intr,
 		if (ret == -1) {
 			log_warn("%s: failed to send async io event to virtio"
 			    " device", __func__);
+			mutex_unlock(&dev->sync_io_mtx);
 			return (ret);
 		}
 		if (imsgbuf_flush(ibuf) == -1) {
 			log_warnx("%s: imsgbuf_flush (write)", __func__);
+			mutex_unlock(&dev->sync_io_mtx);
 			return (-1);
 		}
 	} else {
@@ -1870,10 +1877,12 @@ virtio_pci_io(int dir, uint16_t reg, uint32_t *data, uint8_t *intr,
 		if (ret == -1) {
 			log_warnx("%s: failed to send sync io event to virtio"
 			    " device", __func__);
+			mutex_unlock(&dev->sync_io_mtx);
 			return (ret);
 		}
 		if (imsgbuf_flush(ibuf) == -1) {
 			log_warnx("%s: imsgbuf_flush (read)", __func__);
+			mutex_unlock(&dev->sync_io_mtx);
 			return (-1);
 		}
 
@@ -1881,6 +1890,7 @@ virtio_pci_io(int dir, uint16_t reg, uint32_t *data, uint8_t *intr,
 		ret = imsgbuf_read_one(ibuf, &imsg);
 		if (ret == 0 || ret == -1) {
 			log_warn("%s: imsgbuf_read (n=%d)", __func__, ret);
+			mutex_unlock(&dev->sync_io_mtx);
 			return (-1);
 		}
 		viodev_msg_read(&imsg, &msg);
@@ -1901,10 +1911,12 @@ virtio_pci_io(int dir, uint16_t reg, uint32_t *data, uint8_t *intr,
 		} else {
 			log_warnx("%s: expected IO_READ, got %d", __func__,
 			    msg.type);
+			mutex_unlock(&dev->sync_io_mtx);
 			return (-1);
 		}
 	}
 
+	mutex_unlock(&dev->sync_io_mtx);
 	return (0);
 }
 

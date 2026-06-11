@@ -365,6 +365,7 @@ struct virtio_dev {
 	/* Multi-process emulation fields. */
 	struct imsgev async_iev;		/* async imsg event [r] */
 	struct imsgev sync_iev;			/* sync imsg event [r] */
+	pthread_mutex_t sync_io_mtx;		/* serializes virtio_pci_io */
 
 	int sync_fd;				/* fd for synchronous channel */
 	int async_fd;				/* fd for async channel */
