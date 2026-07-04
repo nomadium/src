@@ -641,9 +641,20 @@ typeset(const char *var, int set, int clr, int field, int base)
 	    strcmp(tvar, "ENV") == 0 || strcmp(tvar, "SHELL") == 0))
 		errorf("%s: restricted", tvar);
 
-	vp = (set&LOCAL) ? local(tvar, (set & LOCAL_COPY) ? true : false) :
-	    global(tvar);
-	set &= ~(LOCAL|LOCAL_COPY);
+	{
+		int is_local = (set & LOCAL) != 0;
+
+		vp = is_local ? local(tvar, (set & LOCAL_COPY) ? true : false) :
+		    global(tvar);
+		set &= ~(LOCAL|LOCAL_COPY);
+
+		/* A local EDITOR/VISUAL only affects the child process; skip it
+		 * here because popblock() can't undo it later. */
+		if (is_local && (vp->flag & SPECIAL) &&
+		    (special(vp->name) == V_EDITOR ||
+		    special(vp->name) == V_VISUAL))
+			vp->flag &= ~SPECIAL;
+	}
 
 	vpbase = (vp->flag & ARRAY) ? global(arrayname(tvar)) : vp;
 
